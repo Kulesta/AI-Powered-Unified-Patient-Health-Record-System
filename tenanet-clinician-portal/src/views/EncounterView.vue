@@ -1,133 +1,136 @@
 <template>
   <AppLayout role="clinician">
-    <!-- Top Context Header -->
-    <header class="px-6 py-4 bg-light-surface-container-lowest border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 class="font-headline text-headline-md text-light-on-surface">Clinical Encounter Documentation</h1>
-        <p class="font-body text-body-sm text-light-on-surface-variant">
-          Patient: <strong>Selamawit Tesfaye</strong> (PAT-2026-001942 · 34F) · Ticket OPD-012 · ACID Transactional Save
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <span :class="['px-2.5 py-1 rounded-full font-label text-label-sm', isFinalized ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container']">
-          STATUS: {{ isFinalized ? 'FINALIZED' : 'DRAFT' }}
-        </span>
-        <button type="button" :disabled="isFinalized" class="px-3.5 py-2 rounded border border-light-outline-variant text-light-on-surface font-label text-label-md shrink-0 hover:bg-light-surface-container-low disabled:opacity-50">Order Diagnostics</button>
-        <button type="button" :disabled="isFinalized" class="px-3.5 py-2 rounded border border-light-outline-variant text-light-on-surface font-label text-label-md shrink-0 hover:bg-light-surface-container-low disabled:opacity-50">Save Draft</button>
-        <button @click="signAndFinalize" type="button" :disabled="isFinalized || isSigning" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-light-primary-container disabled:opacity-50">
-          {{ isSigning ? 'Finalizing...' : isFinalized ? 'Finalized' : 'Sign & Finalize Encounter' }}
-        </button>
-      </div>
+    <header class="px-6 py-4 border-b border-light-outline-variant bg-light-surface-container-lowest">
+      <h1 class="font-headline text-headline-md text-light-on-surface">Clinical Encounter Documentation</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Use a server-issued encounter UUID. Patient and encounter access is independently authorized by the API.</p>
     </header>
-
-    <main class="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      
-      <!-- Left: Main Form -->
-      <section class="lg:col-span-8 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 shadow-sm flex flex-col gap-5">
-        <!-- Vitals -->
-        <div>
-          <h2 class="font-headline text-title-lg text-light-on-surface mb-3">Vital Signs</h2>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <label class="flex flex-col gap-1">
-              <span class="font-label text-label-sm text-light-on-surface-variant">BP (mmHg)</span>
-              <input v-model="encounter.vitals.bp" type="text" :disabled="isFinalized" class="px-3 py-2 rounded border border-light-outline-variant font-mono text-mono-md tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary disabled:bg-light-surface-container">
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="font-label text-label-sm text-light-on-surface-variant">Temp (°C)</span>
-              <input v-model="encounter.vitals.temp" type="text" :disabled="isFinalized" class="px-3 py-2 rounded border border-light-outline-variant font-mono text-mono-md tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary disabled:bg-light-surface-container">
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="font-label text-label-sm text-light-on-surface-variant">Pulse (bpm)</span>
-              <input v-model="encounter.vitals.pulse" type="text" :disabled="isFinalized" class="px-3 py-2 rounded border border-light-outline-variant font-mono text-mono-md tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary disabled:bg-light-surface-container">
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="font-label text-label-sm text-light-on-surface-variant">SpO2 (%)</span>
-              <input v-model="encounter.vitals.spo2" type="text" :disabled="isFinalized" class="px-3 py-2 rounded border border-light-outline-variant font-mono text-mono-md tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary disabled:bg-light-surface-container">
-            </label>
-          </div>
+    <main class="p-6">
+      <ApiResourcePanel endpoint="/encounters" title="Permitted encounters" label="encounters" />
+      <ApiResourcePanel endpoint="/prescriptions" title="Permitted prescriptions" label="prescriptions" />
+      <form class="mx-6 grid max-w-3xl gap-3 rounded border border-light-outline-variant bg-light-surface-container-lowest p-5 md:grid-cols-[1fr_auto]" @submit.prevent="activateEncounter">
+        <label><span class="mb-1 block text-body-sm">Encounter UUID</span><input v-model.trim="encounterIdInput" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+        <button class="self-end rounded bg-light-primary px-4 py-2 text-light-on-primary">Load encounter records</button>
+      </form>
+      <form class="mx-6 mt-4 grid max-w-3xl gap-3 rounded border border-light-outline-variant bg-light-surface-container-lowest p-5 md:grid-cols-[1fr_auto]" @submit.prevent="activatePatient">
+        <label><span class="mb-1 block text-body-sm">Patient UUID</span><input v-model.trim="patientIdInput" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+        <button class="self-end rounded bg-light-primary px-4 py-2 text-light-on-primary">Load allergies</button>
+      </form>
+      <ApiResourcePanel v-if="patientId" :key="`${patientId}-allergies`" :endpoint="`/patients/${pathPatientId}/allergies`" title="Patient allergies" label="allergies" />
+      <template v-if="encounterId">
+        <div class="grid lg:grid-cols-2">
+          <ApiResourcePanel :key="`${encounterId}-notes`" :endpoint="`/encounters/${pathId}/notes`" title="Clinical notes" label="notes" />
+          <ApiResourcePanel :key="`${encounterId}-diagnoses`" :endpoint="`/encounters/${pathId}/diagnoses`" title="Diagnoses" label="diagnoses" />
+          <ApiResourcePanel :key="`${encounterId}-vitals`" :endpoint="`/encounters/${pathId}/vitals`" title="Vital signs" label="measurements" />
+          <ApiResourcePanel :key="`${encounterId}-history`" :endpoint="`/encounters/${pathId}/history`" title="Encounter history" label="history records" />
         </div>
-
-        <!-- Chief Complaint -->
-        <label class="flex flex-col gap-1.5">
-          <span class="font-label text-label-md text-light-on-surface">Chief Complaint</span>
-          <input v-model="encounter.chiefComplaint" type="text" :disabled="isFinalized" class="px-3 py-2 rounded border border-light-outline-variant font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary disabled:bg-light-surface-container">
-        </label>
-
-        <!-- Diagnosis & Plan -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <label class="flex flex-col gap-1.5">
-            <span class="font-label text-label-md text-light-on-surface">Diagnosis</span>
-            <textarea v-model="encounter.diagnosis" rows="3" :disabled="isFinalized" class="px-3 py-2 rounded border border-light-outline-variant font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary disabled:bg-light-surface-container"></textarea>
-          </label>
-          <label class="flex flex-col gap-1.5">
-            <span class="font-label text-label-md text-light-on-surface">Treatment Plan &amp; Clinical Notes</span>
-            <textarea v-model="encounter.plan" rows="3" :disabled="isFinalized" class="px-3 py-2 rounded border border-light-outline-variant font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary disabled:bg-light-surface-container"></textarea>
-          </label>
-        </div>
-
-        <!-- E-Prescribing -->
-        <div class="pt-4 border-t border-light-outline-variant flex flex-col gap-3">
-          <div class="flex items-center justify-between">
-            <h2 class="font-headline text-title-lg text-light-on-surface">E-Prescribing &amp; Medication Reminders</h2>
-            <button type="button" :disabled="isFinalized" class="px-3 py-1.5 rounded border border-light-primary text-light-primary font-label text-label-sm hover:bg-info-container transition-colors disabled:opacity-50">+ Add Medication</button>
-          </div>
-          <div class="p-4 rounded bg-light-surface-container-low border border-light-outline-variant grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
-            <div>
-              <span class="font-label text-label-md text-light-on-surface block">Azithromycin 500mg</span>
-              <span class="font-body text-body-sm text-light-on-surface-variant">Once daily · 5 days</span>
-            </div>
-            <div class="font-mono text-mono-sm text-light-on-surface-variant">Start: 2026-12-02</div>
-            <div><span class="px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Reminders ON</span></div>
-            <div class="text-right font-body text-body-sm text-light-on-surface-variant">Synced to Patient App</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Right: Sidebar -->
-      <aside class="lg:col-span-4 flex flex-col gap-4">
-        <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm flex flex-col gap-3">
-          <h3 class="font-headline text-title-md text-light-on-surface">Recorded Allergies</h3>
-          <span class="px-3 py-1.5 rounded bg-light-secondary-container text-light-on-secondary-container font-label text-label-md">Penicillin — Anaphylaxis Risk</span>
-          <p class="font-body text-body-sm text-light-on-surface-variant">Attributed to Dr. Dawit Mekonnen</p>
-        </article>
-        <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm flex flex-col gap-3">
-          <h3 class="font-headline text-title-md text-light-on-surface">Follow-Up Appointment</h3>
-          <input v-model="encounter.followUp" type="datetime-local" :disabled="isFinalized" class="px-3 py-2 rounded border border-light-outline-variant font-mono text-mono-sm focus:border-light-primary focus:ring-1 focus:ring-light-primary disabled:bg-light-surface-container">
-          <span class="font-body text-body-sm text-light-on-surface-variant">Timezone: Africa/Addis_Ababa (EAT)</span>
-        </article>
-      </aside>
+      </template>
+      <form v-if="encounterId" class="mx-6 mb-6 grid max-w-3xl gap-4 rounded border border-light-outline-variant bg-light-surface-container-lowest p-5" @submit.prevent="createNote">
+        <h2 class="font-headline text-title-md">Create clinical note</h2>
+        <label><span class="mb-1 block text-body-sm">Note type</span><input v-model.trim="note.note_type" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+        <label v-for="field in noteFields" :key="field"><span class="mb-1 block text-body-sm">{{ field }}</span><textarea v-model.trim="note[field]" required rows="3" class="w-full rounded border border-light-outline-variant px-3 py-2"></textarea></label>
+        <button :disabled="noteLoading" class="justify-self-start rounded bg-light-primary px-4 py-2 text-light-on-primary">{{ noteLoading ? 'Saving…' : 'Save note' }}</button>
+        <ApiFeedback :loading="noteLoading" :error="noteError" label="clinical note" />
+        <p v-if="noteResult !== null" class="text-body-sm" role="status">Clinical note saved<span v-if="noteResult.id">: {{ noteResult.id }}</span>.</p>
+      </form>
+      <form v-if="encounterId" class="mx-6 mb-6 grid max-w-3xl gap-4 rounded border border-light-outline-variant bg-light-surface-container-lowest p-5" @submit.prevent="createDiagnosis">
+        <h2 class="font-headline text-title-md">Record clinician diagnosis</h2>
+        <label><span class="mb-1 block text-body-sm">Code system</span><input v-model.trim="diagnosis.code_system" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+        <label><span class="mb-1 block text-body-sm">Code</span><input v-model.trim="diagnosis.code" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+        <label><span class="mb-1 block text-body-sm">Display</span><input v-model.trim="diagnosis.display" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+        <button :disabled="diagnosisLoading" class="justify-self-start rounded bg-light-primary px-4 py-2 text-light-on-primary">{{ diagnosisLoading ? 'Saving…' : 'Save diagnosis' }}</button>
+        <ApiFeedback :loading="diagnosisLoading" :error="diagnosisError" label="diagnosis" />
+        <p v-if="diagnosisResult !== null" class="text-body-sm" role="status">Diagnosis recorded<span v-if="diagnosisResult.id">: {{ diagnosisResult.id }}</span>.</p>
+      </form>
+      <form v-if="encounterId" class="mx-6 mb-6 grid max-w-3xl gap-4 rounded border border-light-outline-variant bg-light-surface-container-lowest p-5 md:grid-cols-2" @submit.prevent="createVitals">
+        <h2 class="font-headline text-title-md md:col-span-2">Record vital signs</h2>
+        <label v-for="measurement in measurements" :key="measurement.type"><span class="mb-1 block text-body-sm">{{ measurement.type }} ({{ measurement.unit }})</span><input v-model.number="measurement.value" required type="number" step="any" class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+        <button :disabled="vitalsLoading" class="justify-self-start rounded bg-light-primary px-4 py-2 text-light-on-primary">{{ vitalsLoading ? 'Saving…' : 'Save vital signs' }}</button>
+        <ApiFeedback :loading="vitalsLoading" :error="vitalsError" label="vital signs" />
+        <p v-if="vitalsResult !== null" class="text-body-sm md:col-span-2" role="status">Vital signs recorded<span v-if="vitalsResult.id">: {{ vitalsResult.id }}</span>.</p>
+      </form>
     </main>
   </AppLayout>
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
-import AppLayout from '@/layouts/AppLayout.vue';
+import { computed, reactive, ref } from 'vue'
+import AppLayout from '@/layouts/AppLayout.vue'
+import ApiResourcePanel from '@/components/ApiResourcePanel.vue'
+import ApiFeedback from '@/components/ApiFeedback.vue'
+import api from '@/api/axios'
 
-const router = useRouter();
-const isFinalized = ref(false);
-const isSigning = ref(false);
+const encounterIdInput = ref('')
+const encounterId = ref('')
+const pathId = computed(() => encodeURIComponent(encounterId.value))
+const patientIdInput = ref('')
+const patientId = ref('')
+const pathPatientId = computed(() => encodeURIComponent(patientId.value))
+const noteFields = ['subjective', 'objective', 'assessment', 'plan']
+const note = reactive({ note_type: 'progress_note', subjective: '', objective: '', assessment: '', plan: '' })
+const noteLoading = ref(false)
+const noteError = ref(null)
+const noteResult = ref(null)
+const diagnosis = reactive({ code_system: '', code: '', display: '' })
+const diagnosisLoading = ref(false)
+const diagnosisError = ref(null)
+const diagnosisResult = ref(null)
+const measurements = reactive([
+  { type: 'temperature', value: null, unit: 'Cel' },
+  { type: 'heart_rate', value: null, unit: 'beats/min' },
+  { type: 'blood_pressure_systolic', value: null, unit: 'mmHg' },
+  { type: 'blood_pressure_diastolic', value: null, unit: 'mmHg' },
+])
+const vitalsLoading = ref(false)
+const vitalsError = ref(null)
+const vitalsResult = ref(null)
 
-const encounter = reactive({
-  vitals: { bp: '148/92', temp: '38.4', pulse: '94', spo2: '97' },
-  chiefComplaint: 'Persistent fever for 3 days with productive cough and mild dyspnea.',
-  diagnosis: 'Community-Acquired Pneumonia (suspected), pending CBC & Chest X-Ray.',
-  plan: 'Oral hydration, antipyretic PRN, initiate empiric macrolide after allergy check.',
-  followUp: '2026-12-09T09:30'
-});
-
-const signAndFinalize = async () => {
-  const confirmed = window.confirm(
-    'Sign and finalize this clinical encounter?\n\nThis action will lock the record and attribute it to your account. Amendments will require a formal addendum.'
-  );
-  if (!confirmed) return;
-
-  isSigning.value = true;
-  await new Promise(r => setTimeout(r, 1200));
-  isFinalized.value = true;
-  isSigning.value = false;
-  alert('Encounter signed and finalized.\nPatient history and prescriptions updated.\nThe finalized encounter has been recorded in the audit trail.');
-  router.push('/dashboard');
-};
+const activateEncounter = () => { encounterId.value = encounterIdInput.value }
+const activatePatient = () => { patientId.value = patientIdInput.value }
+const createNote = async () => {
+  noteLoading.value = true
+  noteError.value = null
+  noteResult.value = null
+  try {
+    const { data } = await api.post(`/encounters/${pathId.value}/notes`, { ...note })
+    noteResult.value = data
+  } catch (requestError) {
+    noteError.value = requestError
+  } finally {
+    noteLoading.value = false
+  }
+}
+const createDiagnosis = async () => {
+  diagnosisLoading.value = true
+  diagnosisError.value = null
+  diagnosisResult.value = null
+  try {
+    const { data } = await api.post(`/encounters/${pathId.value}/diagnoses`, {
+      code_system: diagnosis.code_system,
+      code: diagnosis.code,
+      display: diagnosis.display,
+      diagnosis_type: 'primary',
+      clinical_status: 'active',
+    })
+    diagnosisResult.value = data
+  } catch (requestError) {
+    diagnosisError.value = requestError
+  } finally {
+    diagnosisLoading.value = false
+  }
+}
+const createVitals = async () => {
+  vitalsLoading.value = true
+  vitalsError.value = null
+  vitalsResult.value = null
+  try {
+    const { data } = await api.post(`/encounters/${pathId.value}/vitals`, {
+      measurements: measurements.map(({ type, value, unit }) => ({ type, value, unit })),
+    })
+    vitalsResult.value = data
+  } catch (requestError) {
+    vitalsError.value = requestError
+  } finally {
+    vitalsLoading.value = false
+  }
+}
 </script>

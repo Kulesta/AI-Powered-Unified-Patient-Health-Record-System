@@ -1,119 +1,78 @@
 <template>
   <AppLayout role="radiology">
-    <!-- Top Context Header -->
-    <header class="px-6 py-4 bg-light-surface-container-lowest border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 class="font-headline text-headline-md text-light-on-surface">Radiology Worklist &amp; Textual Report Entry</h1>
-        <p class="font-body text-body-sm text-light-on-surface-variant">
-          Modalities: X-Ray, Ultrasound, CT, and MRI. Textual diagnostic reports.
-        </p>
-      </div>
-      <span class="px-3 py-1 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm shrink-0">
-        {{ pendingCount }} Pending Orders
-      </span>
+    <header class="px-6 py-4 border-b border-light-outline-variant bg-light-surface-container-lowest">
+      <h1 class="font-headline text-headline-md text-light-on-surface">Radiology Requests and Reports</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Textual request/report support only. No DICOM/PACS integration is specified.</p>
     </header>
+    <ApiResourcePanel endpoint="/radiology/requests" title="Radiology requests" label="radiology requests" />
+    <form class="mx-6 mb-6 grid max-w-3xl gap-4 rounded border border-light-outline-variant bg-light-surface-container-lowest p-5 md:grid-cols-2" @submit.prevent="createRequest">
+      <h2 class="font-headline text-title-md md:col-span-2">Create radiology request</h2>
+      <label><span class="mb-1 block text-body-sm">Patient UUID</span><input v-model.trim="request.patient_id" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+      <label><span class="mb-1 block text-body-sm">Encounter UUID</span><input v-model.trim="request.encounter_id" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+      <label><span class="mb-1 block text-body-sm">Modality</span><select v-model="request.modality" class="w-full rounded border border-light-outline-variant px-3 py-2"><option value="xray">X-ray</option></select></label>
+      <label><span class="mb-1 block text-body-sm">Body region</span><input v-model.trim="request.body_region" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+      <label><span class="mb-1 block text-body-sm">Priority</span><select v-model="request.priority" class="w-full rounded border border-light-outline-variant px-3 py-2"><option value="routine">Routine</option></select></label>
+      <label class="md:col-span-2"><span class="mb-1 block text-body-sm">Clinical indication</span><textarea v-model.trim="request.clinical_indication" required rows="3" class="w-full rounded border border-light-outline-variant px-3 py-2"></textarea></label>
+      <div class="md:col-span-2"><button :disabled="loading" class="rounded bg-light-primary px-4 py-2 text-light-on-primary">{{ loading ? 'Submitting…' : 'Submit request' }}</button><ApiFeedback :loading="loading" :error="error" label="radiology request" /></div>
+      <p v-if="requestResult !== null" class="text-body-sm md:col-span-2" role="status">Radiology request created<span v-if="requestResult.id">: {{ requestResult.id }}</span>.</p>
+    </form>
 
-    <main class="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      
-      <!-- Left: Worklist with Priority Filter -->
-      <section class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
-        <div class="px-4 py-3 border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-2">
-          <span class="font-headline text-title-md">Assigned Orders</span>
-          <div class="flex items-center gap-1.5">
-            <button v-for="filter in ['All', 'STAT', 'URGENT', 'NORMAL']" :key="filter"
-              @click="activeFilter = filter"
-              :class="['px-2 py-0.5 rounded-full font-label text-label-sm transition-colors',
-                activeFilter === filter ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container text-light-on-surface-variant hover:bg-light-surface-container-high']">
-              {{ filter }}
-            </button>
-          </div>
-        </div>
-        <div class="divide-y divide-light-outline-variant">
-          <div v-for="order in filteredOrders" :key="order.id"
-            :class="['p-4 flex items-center justify-between gap-2 cursor-pointer transition-colors', selectedOrder?.id === order.id ? 'bg-info-container/20' : 'hover:bg-light-surface-container-low']"
-            @click="selectedOrder = order">
-            <div>
-              <span :class="['font-mono text-mono-sm block', selectedOrder?.id === order.id ? 'text-light-primary' : 'text-light-on-surface-variant']">
-                #{{ order.code }} · {{ order.modality }}
-              </span>
-              <span class="font-body text-body-sm text-light-on-surface">{{ order.patientName }} · {{ order.bodyPart }}</span>
-            </div>
-            <span class="px-2 py-0.5 rounded font-label text-label-sm shrink-0" :class="priorityClass(order.priority)">
-              {{ order.priority }}
-            </span>
-          </div>
-          <div v-if="filteredOrders.length === 0" class="p-6 text-center font-body text-body-sm text-light-on-surface-variant">
-            No orders match the "{{ activeFilter }}" filter.
-          </div>
-        </div>
-      </section>
-
-      <!-- Right: Report Editor -->
-      <section class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 shadow-sm flex flex-col gap-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-headline text-title-lg text-light-on-surface">
-            Report Editor (#{{ selectedOrder?.code || 'N/A' }})
-          </h2>
-          <span class="px-2.5 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm shrink-0">IN_PROGRESS</span>
-        </div>
-        <label class="flex flex-col gap-1.5">
-          <span class="font-label text-label-md">Textual Radiology Findings *</span>
-          <textarea v-model="report.findings" rows="5" class="px-3 py-2 rounded border border-light-outline-variant font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary"></textarea>
-        </label>
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-light-outline-variant">
-          <span class="font-body text-body-sm text-light-on-surface-variant">Optional attachment: Signed S3 summary PDF</span>
-          <button @click="publishReport" type="button" :disabled="isPublishing || !selectedOrder" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-light-primary-container disabled:opacity-50">
-            {{ isPublishing ? 'Publishing...' : 'Publish Report' }}
-          </button>
-        </div>
-      </section>
-    </main>
+    <form class="mx-6 mb-6 grid max-w-3xl gap-4 rounded border border-light-outline-variant bg-light-surface-container-lowest p-5" @submit.prevent="createReport">
+      <h2 class="font-headline text-title-md">Submit textual report</h2>
+      <label><span class="mb-1 block text-body-sm">Radiology request UUID</span><input v-model.trim="report.request_id" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+      <label><span class="mb-1 block text-body-sm">Findings</span><textarea v-model.trim="report.findings" required rows="3" class="w-full rounded border border-light-outline-variant px-3 py-2"></textarea></label>
+      <label><span class="mb-1 block text-body-sm">Impression</span><textarea v-model.trim="report.impression" required rows="3" class="w-full rounded border border-light-outline-variant px-3 py-2"></textarea></label>
+      <div><button :disabled="reportLoading" class="rounded bg-light-primary px-4 py-2 text-light-on-primary">{{ reportLoading ? 'Submitting…' : 'Submit report' }}</button><ApiFeedback :loading="reportLoading" :error="reportError" label="radiology report" /></div>
+      <p v-if="reportResult !== null" class="text-body-sm" role="status">Report submitted<span v-if="reportResult.id">: {{ reportResult.id }}</span>. Verification and publication are separate API steps.</p>
+    </form>
   </AppLayout>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
-import AppLayout from '@/layouts/AppLayout.vue';
+import { reactive, ref } from 'vue'
+import AppLayout from '@/layouts/AppLayout.vue'
+import ApiResourcePanel from '@/components/ApiResourcePanel.vue'
+import ApiFeedback from '@/components/ApiFeedback.vue'
+import api from '@/api/axios'
+import { createRequestId } from '@/api/requestId'
 
-const router = useRouter();
+const request = reactive({ patient_id: '', encounter_id: '', modality: 'xray', body_region: '', clinical_indication: '', priority: 'routine' })
+const report = reactive({ request_id: '', findings: '', impression: '' })
+const loading = ref(false)
+const error = ref(null)
+const requestResult = ref(null)
+const reportLoading = ref(false)
+const reportError = ref(null)
+const reportResult = ref(null)
 
-const orders = ref([
-  { id: 1, code: 'RAD-3015', modality: 'XRAY', patientName: 'Selamawit Tesfaye', bodyPart: 'Chest PA', priority: 'STAT' },
-  { id: 2, code: 'RAD-3016', modality: 'ULTRASOUND', patientName: 'Bereket Alemu', bodyPart: 'Abdominal', priority: 'URGENT' },
-  { id: 3, code: 'RAD-3017', modality: 'XRAY', patientName: 'Tigist Kebede', bodyPart: 'Knee AP/Lat', priority: 'NORMAL' },
-]);
+const createRequest = async () => {
+  loading.value = true
+  error.value = null
+  requestResult.value = null
+  try {
+    const { data } = await api.post('/radiology/requests', { ...request }, { headers: { 'Idempotency-Key': createRequestId() } })
+    requestResult.value = data
+  } catch (requestError) {
+    error.value = requestError
+  } finally {
+    loading.value = false
+  }
+}
 
-const activeFilter = ref('All');
-const selectedOrder = ref(orders.value[0]);
-const isPublishing = ref(false);
-
-const report = reactive({
-  findings: 'Right lower lobe patchy consolidation consistent with community-acquired pneumonia. No pleural effusion or pneumothorax. Heart size within normal limits.'
-});
-
-const filteredOrders = computed(() => {
-  if (activeFilter.value === 'All') return orders.value;
-  return orders.value.filter(o => o.priority === activeFilter.value);
-});
-
-const pendingCount = computed(() => orders.value.length);
-
-const priorityClass = (priority) => {
-  if (priority === 'STAT') return 'bg-light-secondary-container text-light-on-secondary-container';
-  if (priority === 'URGENT') return 'bg-warning-container text-on-warning-container';
-  return 'bg-light-surface-container text-light-on-surface-variant';
-};
-
-const publishReport = async () => {
-  if (!selectedOrder.value) return;
-  isPublishing.value = true;
-  await new Promise(r => setTimeout(r, 1000));
-  alert(`Radiology Report #${selectedOrder.value.code} published to the patient record.`);
-  // Remove from worklist
-  orders.value = orders.value.filter(o => o.id !== selectedOrder.value.id);
-  selectedOrder.value = orders.value[0] || null;
-  isPublishing.value = false;
-  if (orders.value.length === 0) router.push('/dashboard');
-};
+const createReport = async () => {
+  reportLoading.value = true
+  reportError.value = null
+  reportResult.value = null
+  try {
+    const { data } = await api.post(`/radiology/requests/${encodeURIComponent(report.request_id)}/reports`, {
+      findings: report.findings,
+      impression: report.impression,
+    })
+    reportResult.value = data
+  } catch (requestError) {
+    reportError.value = requestError
+  } finally {
+    reportLoading.value = false
+  }
+}
 </script>
