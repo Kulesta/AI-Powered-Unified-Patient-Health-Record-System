@@ -1,113 +1,147 @@
 <template>
-  <AppLayout role="search">
-    <!-- Search Header -->
-    <header class="px-6 py-4 bg-light-surface-container-lowest border-b border-light-outline-variant flex items-center justify-between gap-4">
-      <div class="flex-1 max-w-xl relative flex items-center">
-        <span class="material-symbols-outlined absolute left-3 text-light-outline text-title-md" aria-hidden="true">search</span>
-        <input v-model="searchQuery" type="search" placeholder="Search by ID, Name, or Phone" class="w-full pl-10 pr-4 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-mono text-mono-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-      </div>
-      <span class="px-3 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0">
-        Policy: FULL (Treating OPD Clinician)
-      </span>
+  <AppLayout role="clinician">
+    <header class="px-6 py-4 border-b border-light-outline-variant bg-light-surface-container-lowest">
+      <h1 class="font-headline text-headline-md text-light-on-surface">Patient Search and Health History</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Patient records are returned only after server-side authorization.</p>
     </header>
-
-    <main class="p-6 flex flex-col gap-6">
-      <!-- Patient Banner -->
-      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center gap-4">
-          <div class="w-12 h-12 rounded-full bg-info-container text-on-info-container flex items-center justify-center font-headline text-title-lg">BA</div>
-          <div>
-            <div class="flex items-center gap-2.5">
-              <h1 class="font-headline text-headline-md text-light-on-surface">Bereket Alemu</h1>
-              <span class="font-mono text-mono-md px-2 py-0.5 rounded bg-light-surface-container text-light-primary">PAT-2026-004819</span>
-            </div>
-            <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-              52M · DOB 1974-08-19 · Blood Type: O+ · Phone: +251 918 ••• 204
-            </p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="px-3 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
-            Allergy: Penicillin (Severe Rash)
-          </span>
-          <button @click="$router.push('/ai-assistant')" type="button" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container">
-            Ask Clinical AI
-          </button>
-        </div>
+    <main class="p-6 flex flex-col gap-5">
+      <form class="flex flex-wrap gap-3" @submit.prevent="searchPatients">
+        <input v-model.trim="search" required type="search" placeholder="Search patients" class="min-w-64 flex-1 rounded border border-light-outline-variant px-3 py-2">
+        <button :disabled="searchLoading" class="rounded bg-light-primary px-4 py-2 text-light-on-primary">{{ searchLoading ? 'Searching…' : 'Search' }}</button>
+      </form>
+      <ApiFeedback :loading="searchLoading" :error="searchError" :empty="searched && !searchLoading && !searchError && patients.length === 0" label="matching patients" />
+      <section v-if="patients.length" class="grid gap-3 md:grid-cols-2">
+        <article v-for="patient in patients" :key="patient.id || `${patient.first_name}-${patient.last_name}`" class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <h2 class="font-headline text-title-md">{{ [patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(' ') || 'Patient' }}</h2>
+          <p v-if="patient.id" class="font-mono text-mono-sm text-light-on-surface-variant">{{ patient.id }}</p>
+          <p class="mt-1 text-body-sm text-light-on-surface-variant">{{ patient.sex || '' }} <span v-if="patient.date_of_birth">· {{ patient.date_of_birth }}</span></p>
+          <p v-if="patient.phone_number" class="text-body-sm text-light-on-surface-variant">{{ patient.phone_number }}</p>
+          <button v-if="patient.id" type="button" class="mt-3 rounded bg-light-primary px-3 py-1.5 text-light-on-primary" @click="selectPatient(patient.id)">Load history</button>
+        </article>
+        <p v-if="patients.length && !patients.some((patient) => patient.id)" class="text-body-sm text-light-on-surface-variant">Patient records returned, but no stable identifier is documented in this response; history lookup requires a patient UUID.</p>
       </section>
 
-      <!-- Longitudinal Cross-Facility Timeline -->
-      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div class="lg:col-span-8 flex flex-col gap-4">
-          <h2 class="font-headline text-title-lg text-light-on-surface">Unified Longitudinal Health History (Cross-Facility)</h2>
-
-          <!-- OPD Encounter -->
-          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <span class="font-headline text-title-md text-light-on-surface">OPD Encounter — Hypertension Follow-up</span>
-              <span class="px-2.5 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm">Felege Hiwot Hospital</span>
-            </div>
-            <p class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">Nov 18, 2026 · Dr. Dawit Mekonnen · Enc #ENC-9921</p>
-            <p class="font-body text-body-md text-light-on-surface-variant">Diagnosis: Essential Hypertension (Stage 2). Prescription: Amlodipine 5mg PO daily for 30 days.</p>
-          </article>
-
-          <!-- Laboratory Result -->
-          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <span class="font-headline text-title-md text-light-on-surface">Laboratory Result — Fasting Lipid &amp; Renal Panel</span>
-              <span class="px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm">Gambi Hospital</span>
-            </div>
-            <p class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">Oct 04, 2026 · Lab Tech: Hana Girma · Req #LAB-4410</p>
-            <p class="font-body text-body-md text-light-on-surface-variant">Creatinine: 1.1 mg/dL (Normal) · LDL Cholesterol: 148 mg/dL (Borderline High).</p>
-          </article>
-
-          <!-- Psychiatric Note (Masked - Category Restriction) -->
-          <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-5 flex items-center justify-between gap-4">
-            <div>
-              <div class="flex flex-wrap items-center gap-2 mb-1">
-                <span class="font-headline text-title-md text-light-on-surface">Psychiatric Consultation Note</span>
-                <span class="px-2 py-0.5 rounded bg-warning-container text-on-warning-container font-label text-label-sm">Restricted Category</span>
-              </div>
-              <span class="font-body text-body-sm text-light-on-surface-variant">Tibebe Ghion Specialized Hospital · Masked for current OPD role &amp; consultation purpose.</span>
-            </div>
-            <span class="material-symbols-outlined text-light-outline shrink-0" aria-hidden="true">lock</span>
-          </article>
-
-          <!-- HIV/ART Record (Masked - Cross-Facility Policy) -->
-          <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-5 flex items-center justify-between gap-4">
-            <div>
-              <div class="flex flex-wrap items-center gap-2 mb-1">
-                <span class="font-headline text-title-md text-light-on-surface">HIV / ART Clinic Summary</span>
-                <span class="px-2 py-0.5 rounded bg-light-error-container text-light-on-error-container font-label text-label-sm">Cross-Facility Policy</span>
-              </div>
-              <span class="font-body text-body-sm text-light-on-surface-variant">Record from Gambi Hospital · Masked by Felege Hiwot cross-facility sharing policy.</span>
-            </div>
-            <span class="material-symbols-outlined text-light-outline shrink-0" aria-hidden="true">lock</span>
-          </article>
-        </div>
-
-        <!-- Right Sidebar: Active Prescriptions -->
-        <aside class="lg:col-span-4 flex flex-col gap-4">
-          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm flex flex-col gap-3">
-            <h3 class="font-headline text-title-md text-light-on-surface">Active Prescriptions</h3>
-            <div class="p-3 rounded bg-light-surface-container-low">
-              <span class="font-label text-label-md text-light-on-surface block">Amlodipine 5mg</span>
-              <span class="font-body text-body-sm text-light-on-surface-variant">Once daily · Morning · Reminders Active</span>
-            </div>
-            <div class="p-3 rounded bg-light-surface-container-low">
-              <span class="font-label text-label-md text-light-on-surface block">Metformin 500mg</span>
-              <span class="font-body text-body-sm text-light-on-surface-variant">Twice daily with meals · Reminders Active</span>
-            </div>
-          </article>
-        </aside>
+      <form class="flex flex-wrap gap-3 border-t border-light-outline-variant pt-5" @submit.prevent="loadHistory">
+        <label class="flex-1">
+          <span class="mb-1 block text-body-sm">Patient UUID</span>
+          <input v-model.trim="patientId" required class="w-full rounded border border-light-outline-variant px-3 py-2" placeholder="UUID from an authorized patient search result">
+        </label>
+        <button :disabled="historyLoading" class="self-end rounded bg-light-primary px-4 py-2 text-light-on-primary">{{ historyLoading ? 'Loading…' : 'Load profile and history' }}</button>
+      </form>
+      <ApiFeedback :loading="historyLoading" :error="historyError" :empty="historyLoaded && !historyLoading && !historyError && !history" label="authorized patient history" />
+      <section v-if="history && !historyError" class="grid gap-4 lg:grid-cols-3">
+        <article class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <h2 class="font-headline text-title-md">Patient profile</h2>
+          <p class="mt-2 text-body-sm">{{ [history.profile?.first_name, history.profile?.middle_name, history.profile?.last_name].filter(Boolean).join(' ') }}</p>
+          <p class="text-body-sm text-light-on-surface-variant">{{ history.profile?.sex }} <span v-if="history.profile?.date_of_birth">· {{ history.profile.date_of_birth }}</span></p>
+          <p v-if="history.profile?.phone_number" class="text-body-sm text-light-on-surface-variant">{{ history.profile.phone_number }}</p>
+        </article>
+        <article class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <h2 class="font-headline text-title-md">Authorized clinical timeline</h2>
+          <p class="mt-2 text-body-sm text-light-on-surface-variant">{{ collectionSummary(history.history) }}. The history-item schema is not defined, so details are not inferred.</p>
+        </article>
+        <article class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <h2 class="font-headline text-title-md">Source availability</h2>
+          <p class="mt-2 text-body-sm text-light-on-surface-variant">{{ collectionSummary(history.sources) }}.</p>
+        </article>
+      </section>
+      <form class="grid max-w-3xl gap-3 border-t border-light-outline-variant pt-5" @submit.prevent="evaluateAccess">
+        <h2 class="font-headline text-title-md">Evaluate record access</h2>
+        <label><span class="mb-1 block text-body-sm">Patient UUID</span><input v-model.trim="access.patient_id" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+        <label><span class="mb-1 block text-body-sm">Purpose</span><select v-model="access.purpose" class="w-full rounded border border-light-outline-variant px-3 py-2"><option value="continuity_of_care">Continuity of care</option></select></label>
+        <fieldset class="flex flex-col gap-2">
+          <legend class="mb-1 text-body-sm">Requested record categories</legend>
+          <label v-for="category in categories" :key="category" class="flex items-center gap-2"><input v-model="access.record_categories" type="checkbox" :value="category">{{ category }}</label>
+        </fieldset>
+        <button :disabled="accessLoading || !access.record_categories.length" class="justify-self-start rounded bg-light-primary px-4 py-2 text-light-on-primary">{{ accessLoading ? 'Evaluating…' : 'Evaluate access' }}</button>
+      </form>
+      <ApiFeedback :loading="accessLoading" :error="accessError" label="access decision" />
+      <section v-if="accessResult !== null" class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-4">
+        <h2 class="font-headline text-title-md">Access decision: {{ accessResult.decision || 'Decision returned' }}</h2>
+        <p v-if="accessResult.decision_id" class="font-mono text-mono-sm text-light-on-surface-variant">Decision ID: {{ accessResult.decision_id }}</p>
+        <p class="mt-2 text-body-sm">Allowed categories: {{ (accessResult.allowed_categories || []).join(', ') || 'None specified' }}</p>
+        <p class="text-body-sm">Denied categories: {{ (accessResult.denied_categories || []).join(', ') || 'None specified' }}</p>
       </section>
     </main>
   </AppLayout>
 </template>
 
 <script setup>
-import { ref } from 'vue';
-import AppLayout from '@/layouts/AppLayout.vue';
+import { ref } from 'vue'
+import AppLayout from '@/layouts/AppLayout.vue'
+import ApiFeedback from '@/components/ApiFeedback.vue'
+import api from '@/api/axios'
 
-const searchQuery = ref('PAT-2026-004819');
+const search = ref('')
+const patients = ref([])
+const searched = ref(false)
+const searchLoading = ref(false)
+const searchError = ref(null)
+const patientId = ref('')
+const history = ref(null)
+const historyLoaded = ref(false)
+const historyLoading = ref(false)
+const historyError = ref(null)
+const access = ref({ patient_id: '', purpose: 'continuity_of_care', record_categories: [] })
+const categories = ['encounters', 'laboratory', 'prescriptions']
+const accessLoading = ref(false)
+const accessError = ref(null)
+const accessResult = ref(null)
+
+const collectionSummary = (value) => Array.isArray(value) ? `${value.length} record(s) returned` : value == null ? 'No data returned' : 'Source data returned'
+
+const searchPatients = async () => {
+  searchLoading.value = true
+  searchError.value = null
+  searched.value = true
+  try {
+    const response = await api.get('/patients', { params: { search: search.value, page: 1, per_page: 20 } })
+    patients.value = Array.isArray(response.data) ? response.data : []
+  } catch (error) {
+    patients.value = []
+    searchError.value = error
+  } finally {
+    searchLoading.value = false
+  }
+}
+
+const selectPatient = (id) => {
+  patientId.value = id
+  access.value.patient_id = id
+  loadHistory()
+}
+
+const loadHistory = async () => {
+  historyLoading.value = true
+  historyError.value = null
+  historyLoaded.value = true
+  try {
+    const patientPath = `/patients/${encodeURIComponent(patientId.value)}`
+    const [profile, timeline, sources] = await Promise.all([
+      api.get(patientPath),
+      api.get(`${patientPath}/history`),
+      api.get(`${patientPath}/history/sources`),
+    ])
+    history.value = { profile: profile.data, history: timeline.data, sources: sources.data }
+  } catch (error) {
+    history.value = null
+    historyError.value = error
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+const evaluateAccess = async () => {
+  accessLoading.value = true
+  accessError.value = null
+  accessResult.value = null
+  try {
+    const response = await api.post('/access/evaluate', { ...access.value })
+    accessResult.value = response.data
+  } catch (error) {
+    accessError.value = error
+  } finally {
+    accessLoading.value = false
+  }
+}
 </script>

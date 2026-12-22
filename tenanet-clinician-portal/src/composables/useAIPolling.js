@@ -1,82 +1,96 @@
-import { ref } from 'vue';
-import api from '@/api/axios';
+import { ref } from 'vue'
+import api from '@/api/axios'
+import { createRequestId } from '@/api/requestId'
 
 export function useAIPolling() {
-  const status = ref('IDLE'); // IDLE, PROCESSING, COMPLETED, REFUSED, FAILED, INSUFFICIENT_EVIDENCE
-  const queryId = ref(null);
-  const answer = ref(null);
-  const citations = ref([]);
-  const failureReason = ref(null);
-  let pollInterval = null;
+  const status = ref('idle')
+  const queryId = ref(null)
+  const jobId = ref(null)
+  const answer = ref(null)
+  const citations = ref([])
+  const failureReason = ref(null)
+  let pollInterval = null
+  let pollInFlight = false
 
-  const submitQuery = async (patientId, question, purpose = 'CONSULTATION') => {
-    // Reset state
-    status.value = 'PROCESSING';
-    queryId.value = null;
-    answer.value = null;
-    citations.value = [];
-    failureReason.value = null;
+  const submitQuery = async (patientId, encounterId, query, purpose = 'continuity_of_care', language = 'en') => {
+    stopPolling()
+    status.value = 'processing'
+    queryId.value = null
+    jobId.value = null
+    answer.value = null
+    citations.value = []
+    failureReason.value = null
 
     try {
-      const response = await api.post('/ai/ask', {
+      const { data } = await api.post('/ai/clinical-assistant/queries', {
         patient_id: patientId,
-        question,
+        encounter_id: encounterId,
         purpose,
-      });
+        query,
+        language,
+      }, { headers: { 'Idempotency-Key': createRequestId() } })
 
-      queryId.value = response.data.query_id;
-      startPolling();
-
+      queryId.value = data.query_id
+      jobId.value = data.job_id
+      status.value = data.status
+      startPolling()
     } catch (error) {
-      status.value = 'FAILED';
-      failureReason.value = error.response?.data?.message || 'LLM_PROVIDER_UNAVAILABLE';
+      status.value = 'failed'
+      failureReason.value = error.message || 'The AI request could not be submitted.'
     }
-  };
+  }
+
+  const poll = async () => {
+    if (pollInFlight || !queryId.value) return
+    pollInFlight = true
+    try {
+      const path = `/ai/clinical-assistant/queries/${encodeURIComponent(queryId.value)}`
+      const [{ data: query }, job] = await Promise.all([
+        api.get(path),
+        jobId.value ? api.get(`/jobs/${encodeURIComponent(jobId.value)}`) : Promise.resolve({ data: null }),
+      ])
+      status.value = job.data?.status || query.status
+
+      if (['queued', 'processing'].includes(status.value)) return
+      if (status.value === 'completed') {
+        const [response, evidence] = await Promise.all([
+          api.get(`${path}/response`),
+          api.get(`${path}/evidence`),
+        ])
+        answer.value = response.data
+        citations.value = evidence.data
+      }
+
+      if (['completed', 'failed', 'cancelled'].includes(status.value)) stopPolling()
+    } catch (error) {
+      status.value = 'failed'
+      failureReason.value = error.message || 'The AI request could not be checked.'
+      stopPolling()
+    } finally {
+      pollInFlight = false
+    }
+  }
 
   const startPolling = () => {
-    pollInterval = setInterval(async () => {
-      try {
-        const response = await api.get(`/ai/query/${queryId.value}`);
-        const data = response.data;
-
-        status.value = data.status;
-
-        if (data.status === 'COMPLETED') {
-          answer.value = data.answer;
-          citations.value = data.citations || [];
-          stopPolling();
-        } else if (data.status === 'REFUSED') {
-          failureReason.value = data.reason || 'Citation validation failed';
-          stopPolling();
-        } else if (data.status === 'INSUFFICIENT_EVIDENCE') {
-          stopPolling();
-        } else if (data.status === 'FAILED') {
-          failureReason.value = data.reason || 'AI service unavailable';
-          stopPolling();
-        }
-        // If still PROCESSING, keep polling
-      } catch (error) {
-        status.value = 'FAILED';
-        failureReason.value = 'Network error during polling';
-        stopPolling();
-      }
-    }, 2000); // Poll every 2 seconds
-  };
+    stopPolling()
+    pollInterval = setInterval(poll, 2000)
+  }
 
   const stopPolling = () => {
     if (pollInterval) {
-      clearInterval(pollInterval);
-      pollInterval = null;
+      clearInterval(pollInterval)
+      pollInterval = null
     }
-  };
+  }
 
   return {
     status,
     queryId,
+    jobId,
     answer,
     citations,
     failureReason,
     submitQuery,
     stopPolling,
-  };
+  }
 }

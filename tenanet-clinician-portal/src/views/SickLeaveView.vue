@@ -1,121 +1,65 @@
 <template>
   <AppLayout role="sick-leave">
-    <header class="px-6 py-4 bg-light-surface-container-lowest border-b border-light-outline-variant flex items-center justify-between">
-      <div>
-        <h1 class="font-headline text-headline-md text-light-on-surface">Sick-Leave Certificate Preparation &amp; Approval</h1>
-        <p class="font-body text-body-sm text-light-on-surface-variant">
-          Only an authorized clinician may approve or issue. AI cannot prepare or approve certificates.
-        </p>
-      </div>
-      <span :class="['px-3 py-1 rounded-full font-label text-label-sm',
-        isApproved ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container']">
-        STATUS: {{ isApproved ? 'APPROVED & RELEASED' : 'DRAFT' }}
-      </span>
+    <header class="px-6 py-4 border-b border-light-outline-variant bg-light-surface-container-lowest">
+      <h1 class="font-headline text-headline-md text-light-on-surface">Sick-Leave Certificates</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Creation is unavailable because its payload schema is unspecified. Submitted workflow transitions are independently authorized by the backend.</p>
     </header>
-
     <main class="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <section class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 shadow-sm flex flex-col gap-5">
-        <h2 class="font-headline text-title-lg text-light-on-surface">Certificate Details (Encounter #ENC-9984)</h2>
+      <section class="lg:col-span-7 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-6 shadow-sm flex flex-col gap-4">
+        <h2 class="font-headline text-title-lg">Certificate Preparation</h2>
+        <label class="flex flex-col gap-1"><span class="font-label text-label-md">Patient UUID</span><input v-model.trim="draft.patientId" class="px-3 py-2 rounded border border-light-outline-variant"></label>
+        <label class="flex flex-col gap-1"><span class="font-label text-label-md">Encounter UUID</span><input v-model.trim="draft.encounterId" class="px-3 py-2 rounded border border-light-outline-variant"></label>
         <div class="grid grid-cols-2 gap-4">
-          <label class="flex flex-col gap-1">
-            <span class="font-label text-label-md">Patient</span>
-            <input type="text" readonly value="Selamawit Tesfaye (PAT-2026-001942)" class="px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-body text-body-md">
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="font-label text-label-md">Issuing Facility</span>
-            <input type="text" readonly value="Felege Hiwot Comprehensive Specialized Hospital" class="px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-body text-body-md">
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="font-label text-label-md">Rest Start Date *</span>
-            <input v-model="certificate.startDate" type="date" :disabled="isApproved" class="px-3 py-2 rounded border border-light-outline-variant font-mono text-mono-md tabular-nums disabled:bg-light-surface-container">
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="font-label text-label-md">Rest End Date *</span>
-            <input v-model="certificate.endDate" type="date" :disabled="isApproved" class="px-3 py-2 rounded border border-light-outline-variant font-mono text-mono-md tabular-nums disabled:bg-light-surface-container">
-          </label>
+          <label class="flex flex-col gap-1"><span class="font-label text-label-md">Rest Start Date</span><input v-model="draft.startDate" type="date" class="px-3 py-2 rounded border border-light-outline-variant"></label>
+          <label class="flex flex-col gap-1"><span class="font-label text-label-md">Rest End Date</span><input v-model="draft.endDate" type="date" class="px-3 py-2 rounded border border-light-outline-variant"></label>
         </div>
-        <label class="flex flex-col gap-1">
-          <span class="font-label text-label-md">Clinician Recommendation (Non-Diagnostic Patient-Safe Summary)</span>
-          <textarea v-model="certificate.recommendation" rows="3" :disabled="isApproved" class="px-3 py-2 rounded border border-light-outline-variant font-body text-body-md disabled:bg-light-surface-container"></textarea>
-        </label>
-        <div class="pt-3 border-t border-light-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <span class="font-body text-body-sm text-light-on-surface-variant block">Issuer: Dr. Dawit Mekonnen (License #ETH-MD-4481)</span>
-            <span class="font-label text-label-sm text-success">Role Verified: Attending Physician (Non-doctor roles blocked)</span>
-          </div>
-          <div class="flex flex-wrap gap-2 shrink-0">
-            <button type="button" :disabled="isApproved" class="px-4 py-2 rounded border border-light-outline-variant font-label text-label-md shrink-0 hover:bg-light-surface-container-low disabled:opacity-50">Save Draft</button>
-            <button @click="isReleaseModalOpen = true" type="button" :disabled="isApproved" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-light-primary-container disabled:opacity-50">Approve &amp; Release</button>
-          </div>
-        </div>
+        <label class="flex flex-col gap-1"><span class="font-label text-label-md">Clinician Recommendation</span><textarea v-model.trim="draft.recommendation" rows="3" class="px-3 py-2 rounded border border-light-outline-variant"></textarea></label>
+        <div class="rounded bg-warning-container p-3 text-body-sm text-on-warning-container">Save Draft is unavailable: the specification does not define the certificate creation payload.</div>
+        <button type="button" disabled class="self-end rounded bg-light-surface-container px-4 py-2 text-light-on-surface-variant cursor-not-allowed">Save Draft unavailable</button>
       </section>
-
-      <aside class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 shadow-sm flex flex-col gap-3">
-        <h3 class="font-headline text-title-md text-light-on-surface">Certificate History</h3>
-        <div v-if="isApproved" class="p-3.5 rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between">
-          <div>
-            <span class="font-mono text-mono-sm text-light-primary block">CERT-2026-0813</span>
-            <span class="font-body text-body-sm text-light-on-surface-variant">{{ certificate.startDate }} to {{ certificate.endDate }} · Approved</span>
-          </div>
-          <span class="px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">RELEASED</span>
-        </div>
-        <div class="p-3.5 rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between">
-          <div>
-            <span class="font-mono text-mono-sm text-light-primary block">CERT-2026-0812</span>
-            <span class="font-body text-body-sm text-light-on-surface-variant">2026-08-14 to 2026-08-16 · Approved</span>
-          </div>
-          <span class="px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">RELEASED</span>
-        </div>
+      <aside class="lg:col-span-5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-5 shadow-sm">
+        <h2 class="font-headline text-title-lg">Certificate History</h2>
+        <ApiResourcePanel endpoint="/sick-leave" title="Permitted certificates" label="sick-leave certificates" />
       </aside>
+      <section class="lg:col-span-12 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-5">
+        <h2 class="font-headline text-title-md mb-3">Certificate Workflow</h2>
+        <form class="grid gap-3 md:grid-cols-[1fr_auto_auto]" @submit.prevent="transitionCertificate">
+          <label><span class="mb-1 block text-body-sm">Certificate UUID</span><input v-model.trim="certificateId" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+          <label><span class="mb-1 block text-body-sm">Action</span><select v-model="action" class="w-full rounded border border-light-outline-variant px-3 py-2"><option value="submit-review">Submit for review</option><option value="approve">Approve</option><option value="reject">Reject</option><option value="issue">Issue</option><option value="release">Release</option></select></label>
+          <button :disabled="loading" class="self-end rounded bg-light-primary px-4 py-2 text-light-on-primary">{{ loading ? 'Submitting…' : 'Submit transition' }}</button>
+        </form>
+        <ApiFeedback :loading="loading" :error="error" label="certificate transition" />
+        <p v-if="transitionComplete" class="mt-2 text-body-sm" role="status">Transition request accepted. Refresh the certificate history to confirm its server state.</p>
+      </section>
     </main>
-
-    <!-- Release-to-Patient Confirmation Modal -->
-    <div v-if="isReleaseModalOpen" class="fixed inset-0 z-50 bg-light-on-surface/50 flex items-center justify-center p-4">
-      <div class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 shadow-md flex flex-col gap-4">
-        <div class="flex items-center justify-between">
-          <h2 class="font-headline text-title-lg text-light-on-surface">Confirm Release to Patient</h2>
-          <button @click="isReleaseModalOpen = false" type="button" class="p-1 rounded text-light-on-surface-variant hover:bg-light-surface-container">
-            <span class="material-symbols-outlined text-title-md">close</span>
-          </button>
-        </div>
-        <div class="p-3.5 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1">
-          <span class="font-label text-label-md text-light-on-surface">Selamawit Tesfaye (PAT-2026-001942)</span>
-          <span class="font-body text-body-sm text-light-on-surface-variant">Rest Period: {{ certificate.startDate }} to {{ certificate.endDate }} (5 days)</span>
-        </div>
-        <p class="font-body text-body-sm text-light-on-surface-variant">
-          Approving will release this signed certificate to the patient's mobile app and record an immutable audit entry.
-        </p>
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant">
-          <button @click="isReleaseModalOpen = false" type="button" class="px-4 py-2 rounded border border-light-outline-variant font-label text-label-md">Cancel</button>
-          <button @click="confirmRelease" type="button" :disabled="isApproving" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container disabled:opacity-50">
-            {{ isApproving ? 'Releasing...' : 'Confirm & Release' }}
-          </button>
-        </div>
-      </div>
-    </div>
   </AppLayout>
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue';
-import AppLayout from '@/layouts/AppLayout.vue';
+import { ref } from 'vue'
+import AppLayout from '@/layouts/AppLayout.vue'
+import ApiResourcePanel from '@/components/ApiResourcePanel.vue'
+import ApiFeedback from '@/components/ApiFeedback.vue'
+import api from '@/api/axios'
 
-const isApproved = ref(false);
-const isApproving = ref(false);
-const isReleaseModalOpen = ref(false);
+const certificateId = ref('')
+const action = ref('submit-review')
+const draft = ref({ patientId: '', encounterId: '', startDate: '', endDate: '', recommendation: '' })
+const loading = ref(false)
+const error = ref(null)
+const transitionComplete = ref(false)
 
-const certificate = reactive({
-  startDate: '2026-12-02',
-  endDate: '2026-12-06',
-  recommendation: 'Patient is advised 5 days of complete rest and home recovery from 2026-12-02 to 2026-12-06, with follow-up on 2026-12-09.'
-});
-
-const confirmRelease = async () => {
-  isApproving.value = true;
-  await new Promise(r => setTimeout(r, 1000));
-  isApproved.value = true;
-  isApproving.value = false;
-  isReleaseModalOpen.value = false;
-  alert('Sick-leave certificate approved and released to the patient.');
-};
+const transitionCertificate = async () => {
+  loading.value = true
+  error.value = null
+  transitionComplete.value = false
+  try {
+    await api.post(`/sick-leave/${encodeURIComponent(certificateId.value)}/${action.value}`)
+    transitionComplete.value = true
+  } catch (requestError) {
+    error.value = requestError
+  } finally {
+    loading.value = false
+  }
+}
 </script>

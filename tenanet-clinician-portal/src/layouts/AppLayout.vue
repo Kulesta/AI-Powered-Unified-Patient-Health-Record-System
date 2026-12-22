@@ -22,7 +22,7 @@
         </div>
 
         <nav class="flex flex-col gap-1" aria-label="Primary Navigation">
-          
+
           <!-- ============ SUPER ADMIN ============ -->
           <template v-if="role === 'super-admin'">
             <router-link to="/platform-onboarding" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-md" active-class="bg-info-container text-on-info-container">
@@ -214,6 +214,16 @@
               <span>Facility &amp; Audit</span>
             </router-link>
           </template>
+
+          <!-- ============ SHARED: PROFILE (all roles) ============ -->
+          <router-link
+            to="/profile"
+            class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-md"
+            active-class="bg-info-container text-on-info-container"
+          >
+            <span class="material-symbols-outlined text-title-md">account_circle</span>
+            <span>My Profile</span>
+          </router-link>
         </nav>
       </div>
 
@@ -222,35 +232,18 @@
           <span class="material-symbols-outlined text-title-md">emergency</span>
           <span>Break-Glass Access</span>
         </button>
-        
+
         <div class="px-2">
-          <span v-if="role === 'triage'" class="font-label text-label-sm text-light-on-surface block">Sr. Almaz Tadesse</span>
-          <span v-else-if="role === 'card-room'" class="font-label text-label-sm text-light-on-surface block">Meron Tadesse</span>
-          <span v-else-if="role === 'qr-lookup'" class="font-label text-label-sm text-light-on-surface block">Protected Server Lookup</span>
-          <span v-else-if="role === 'diagnostics'" class="font-label text-label-sm text-light-on-surface block">Hana Girma</span>
-          <span v-else-if="role === 'radiology'" class="font-label text-label-sm text-light-on-surface block">Dr. Kidist Bekele</span>
-          <span v-else-if="role === 'ai-assistant'" class="font-label text-label-sm text-light-on-surface block">Dr. Dawit Mekonnen</span>
-          <span v-else-if="role === 'break-glass'" class="font-label text-label-sm text-light-on-surface block">Dr. Solomon Hailu</span>
-          <span v-else-if="role === 'sick-leave'" class="font-label text-label-sm text-light-on-surface block">Dr. Dawit Mekonnen</span>
-          <span v-else-if="role === 'appointments'" class="font-label text-label-sm text-light-on-surface block">Felege Hiwot Hospital</span>
-          <span v-else-if="role === 'super-admin'" class="font-label text-label-sm text-light-on-surface block">Platform Owner</span>
-          <span v-else-if="role === 'facility-admin'" class="font-label text-label-sm text-light-on-surface block">Amanuel Worku</span>
-          <span v-else-if="role === 'system-admin'" class="font-label text-label-sm text-light-on-surface block">System Admin</span>
-          <span v-else class="font-label text-label-sm text-light-on-surface block">Dr. Dawit Mekonnen</span>
-          
-          <span v-if="role === 'triage'" class="font-body text-body-sm text-light-on-surface-variant">Triage Nurse · Felege Hiwot</span>
-          <span v-else-if="role === 'card-room'" class="font-body text-body-sm text-light-on-surface-variant">Card Room Staff · Demographics Only</span>
-          <span v-else-if="role === 'qr-lookup'" class="font-body text-body-sm text-light-on-surface-variant">Protected Lookup</span>
-          <span v-else-if="role === 'diagnostics'" class="font-body text-body-sm text-light-on-surface-variant">Lab Technician · Assigned Scope</span>
-          <span v-else-if="role === 'radiology'" class="font-body text-body-sm text-light-on-surface-variant">Radiologist · Assigned Scope</span>
-          <span v-else-if="role === 'ai-assistant'" class="font-body text-body-sm text-light-on-surface-variant">OPD Consultation Portal</span>
-          <span v-else-if="role === 'break-glass'" class="font-body text-body-sm text-light-on-surface-variant">Emergency Dept · Felege Hiwot</span>
-          <span v-else-if="role === 'sick-leave'" class="font-body text-body-sm text-light-on-surface-variant">Felege Hiwot Hospital</span>
-          <span v-else-if="role === 'appointments'" class="font-body text-body-sm text-light-on-surface-variant">Timezone: Africa/Addis_Ababa</span>
-          <span v-else-if="role === 'super-admin'" class="font-body text-body-sm text-light-on-surface-variant">MFA Active · No Clinical PHI</span>
-          <span v-else-if="role === 'facility-admin'" class="font-body text-body-sm text-light-on-surface-variant">Facility Admin · Felege Hiwot</span>
-          <span v-else-if="role === 'system-admin'" class="font-body text-body-sm text-light-on-surface-variant">No Clinical PHI Access</span>
-          <span v-else class="font-body text-body-sm text-light-on-surface-variant">Internal Medicine · Room 104</span>
+          <span class="font-label text-label-sm text-light-on-surface block">{{ auth.user?.full_name || 'Authenticated user' }}</span>
+          <span class="font-body text-body-sm text-light-on-surface-variant block">
+            Active facility: {{ auth.facilityId || 'Not selected' }}
+          </span>
+          <span v-if="auth.contextError" class="mt-1 block text-body-sm text-light-error" role="alert">
+            Account context could not be fully loaded: {{ auth.contextError }}
+          </span>
+          <button type="button" class="mt-3 rounded border border-light-outline-variant px-3 py-1.5 text-body-sm" @click="logout">
+            Sign out
+          </button>
         </div>
       </div>
     </aside>
@@ -262,11 +255,29 @@
 </template>
 
 <script setup>
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
 defineProps({
   role: {
     type: String,
     default: 'clinician',
-    validator: (value) => ['clinician', 'card-room', 'triage', 'qr-lookup', 'diagnostics', 'radiology', 'referrals', 'ai-assistant', 'break-glass', 'sick-leave', 'appointments', 'super-admin', 'facility-admin', 'system-admin'].includes(value)
+    validator: (value) => [
+      'clinician', 'card-room', 'triage', 'qr-lookup', 'diagnostics', 'radiology',
+      'referrals', 'ai-assistant', 'break-glass', 'sick-leave', 'appointments',
+      'super-admin', 'facility-admin', 'system-admin',
+    ].includes(value),
+  },
+})
+
+const auth = useAuthStore()
+const router = useRouter()
+
+const logout = async () => {
+  try {
+    await auth.logout()
+  } finally {
+    router.push('/login')
   }
-});
+}
 </script>

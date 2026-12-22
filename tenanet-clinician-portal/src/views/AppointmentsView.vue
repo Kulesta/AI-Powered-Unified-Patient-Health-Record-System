@@ -1,78 +1,56 @@
 <template>
   <AppLayout role="appointments">
-    <!-- Top Context Header -->
     <header class="px-6 py-4 bg-light-surface-container-lowest border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1 class="font-headline text-headline-md text-light-on-surface">Appointment Scheduling &amp; Reminder Status</h1>
-        <p class="font-body text-body-sm text-light-on-surface-variant">
-          Provider-reported SMS/Push reminder states (QUEUED, SUBMITTED, DELIVERED, FAILED, UNKNOWN).
-        </p>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Appointments are loaded from the API. Reminder delivery details and SMS retry actions are not specified for this portal.</p>
       </div>
-      <div class="flex flex-wrap items-center gap-3 shrink-0">
-        <select v-model="reminderFilter" class="px-3 py-2 rounded border border-light-outline-variant font-body text-body-sm focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-          <option value="ALL">Reminder: All States</option>
-          <option value="DELIVERED">DELIVERED</option>
-          <option value="FAILED">FAILED</option>
-          <option value="UNKNOWN">UNKNOWN</option>
-          <option value="SUBMITTED">SUBMITTED</option>
-          <option value="QUEUED">QUEUED</option>
-        </select>
-        <button type="button" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-light-primary-container">
-          + Schedule Visit
-        </button>
-      </div>
+      <button type="button" @click="showSchedule = !showSchedule" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md">
+        {{ showSchedule ? 'Close form' : '+ Schedule Visit' }}
+      </button>
     </header>
 
     <main class="p-6 flex flex-col gap-6">
-      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
+      <section class="grid gap-4 md:grid-cols-3">
+        <article class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-4">
+          <span class="font-label text-label-md text-light-on-surface-variant block">Permitted appointments</span>
+          <strong class="font-headline text-headline-lg">{{ appointments.length }}</strong>
+        </article>
+        <article class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-4 md:col-span-2">
+          <ApiFeedback :loading="loading" :error="error" :empty="loaded && !loading && !error && appointments.length === 0" label="appointments" />
+          <button type="button" :disabled="loading" @click="loadAppointments" class="rounded border border-light-outline-variant px-3 py-1.5 text-body-sm">Refresh appointments</button>
+        </article>
+      </section>
+
+      <section v-if="showSchedule" class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-5">
+        <h2 class="font-headline text-title-lg mb-4">Schedule an appointment</h2>
+        <form class="grid gap-4 md:grid-cols-2" @submit.prevent="createAppointment">
+          <label><span class="mb-1 block text-body-sm">Patient UUID</span><input v-model.trim="form.patient_id" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+          <label><span class="mb-1 block text-body-sm">Facility UUID</span><input v-model.trim="form.facility_id" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+          <label><span class="mb-1 block text-body-sm">Department UUID</span><input v-model.trim="form.department_id" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+          <label><span class="mb-1 block text-body-sm">Scheduled time (ISO 8601 with offset)</span><input v-model.trim="form.scheduled_at" required placeholder="2026-12-25T09:00:00+03:00" class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+          <label><span class="mb-1 block text-body-sm">Time zone</span><input v-model="form.time_zone" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+          <label><span class="mb-1 block text-body-sm">Reason</span><input v-model.trim="form.reason" required class="w-full rounded border border-light-outline-variant px-3 py-2"></label>
+          <div class="md:col-span-2">
+            <button :disabled="submitting" class="rounded bg-light-primary px-4 py-2 text-light-on-primary">{{ submitting ? 'Scheduling…' : 'Create appointment' }}</button>
+            <ApiFeedback :loading="submitting" :error="submitError" label="appointment" />
+            <p v-if="created" class="mt-2 text-body-sm" role="status">Appointment request accepted. Refresh the list to see the current server state.</p>
+          </div>
+        </form>
+      </section>
+
+      <section class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-light-outline-variant">
+          <h2 class="font-headline text-title-lg">Appointments</h2>
+        </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
-              <tr>
-                <th class="px-4 py-3 font-label text-label-md text-light-on-surface-variant">Patient</th>
-                <th class="px-4 py-3 font-label text-label-md text-light-on-surface-variant">Scheduled (EAT)</th>
-                <th class="px-4 py-3 font-label text-label-md text-light-on-surface-variant">Appointment Status</th>
-                <th class="px-4 py-3 font-label text-label-md text-light-on-surface-variant">Reminder Delivery</th>
-                <th class="px-4 py-3 font-label text-label-md text-light-on-surface-variant text-right">Actions</th>
-              </tr>
+              <tr><th class="px-4 py-3 font-label text-label-md">Appointment records</th><th class="px-4 py-3 font-label text-label-md">Data</th></tr>
             </thead>
-            <tbody class="divide-y divide-light-outline-variant text-body-sm">
-              <tr v-for="appt in filteredAppointments" :key="appt.id">
-                <td class="px-4 py-3">
-                  <strong>{{ appt.patientName }}</strong>
-                  <span class="font-mono text-mono-sm text-light-on-surface-variant block">{{ appt.patientCode }}</span>
-                </td>
-                <td class="px-4 py-3 font-mono text-mono-sm tabular-nums">{{ appt.scheduled }}</td>
-                <td class="px-4 py-3">
-                  <span class="px-2 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm">
-                    {{ appt.status }}
-                  </span>
-                </td>
-                <td class="px-4 py-3">
-                  <span class="px-2 py-0.5 rounded-full font-label text-label-sm" :class="reminderClass(appt.reminderStatus)">
-                    {{ appt.reminderStatus }}
-                  </span>
-                </td>
-                <td class="px-4 py-3 text-right">
-                  <button v-if="appt.reminderStatus.startsWith('FAILED')" @click="retrySMS(appt)" type="button" class="px-3 py-1 rounded border border-light-primary text-light-primary font-label text-label-sm hover:bg-info-container transition-colors">
-                    Retry SMS
-                  </button>
-                  <button v-else-if="appt.reminderStatus.startsWith('UNKNOWN')" type="button" class="px-3 py-1 rounded border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low">
-                    Check Status
-                  </button>
-                  <button v-else-if="appt.reminderStatus.startsWith('SUBMITTED')" type="button" class="px-3 py-1 rounded border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low">
-                    View Queue
-                  </button>
-                  <button v-else type="button" class="px-3 py-1 rounded border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low">
-                    Reschedule
-                  </button>
-                </td>
-              </tr>
-              <tr v-if="filteredAppointments.length === 0">
-                <td colspan="5" class="px-4 py-8 text-center font-body text-body-sm text-light-on-surface-variant">
-                  No appointments match the selected reminder filter.
-                </td>
-              </tr>
+            <tbody>
+              <tr v-if="appointments.length === 0"><td colspan="2" class="px-4 py-8 text-center text-body-sm text-light-on-surface-variant">No appointment records returned.</td></tr>
+              <tr v-else><td colspan="2" class="px-4 py-4 text-body-sm text-light-on-surface-variant">{{ appointments.length }} record(s) loaded. The API specification does not define appointment list response fields, so record details are withheld rather than guessed.</td></tr>
             </tbody>
           </table>
         </div>
@@ -82,35 +60,58 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
-import AppLayout from '@/layouts/AppLayout.vue';
+import { onMounted, reactive, ref } from 'vue'
+import AppLayout from '@/layouts/AppLayout.vue'
+import ApiFeedback from '@/components/ApiFeedback.vue'
+import api from '@/api/axios'
+import { createRequestId } from '@/api/requestId'
 
-const reminderFilter = ref('ALL');
+const appointments = ref([])
+const loading = ref(false)
+const loaded = ref(false)
+const error = ref(null)
+const showSchedule = ref(false)
+const submitting = ref(false)
+const submitError = ref(null)
+const created = ref(false)
+const form = reactive({
+  patient_id: '',
+  facility_id: '',
+  department_id: '',
+  scheduled_at: '',
+  time_zone: 'Africa/Addis_Ababa',
+  reason: '',
+})
 
-const appointments = ref([
-  { id: 1, patientName: 'Bereket Alemu', patientCode: 'PAT-2026-004819', scheduled: '2026-12-09 09:30', status: 'SCHEDULED', reminderStatus: 'DELIVERED' },
-  { id: 2, patientName: 'Selamawit Tesfaye', patientCode: 'PAT-2026-001942', scheduled: '2026-12-09 10:00', status: 'SCHEDULED', reminderStatus: 'FAILED (Gateway Timeout)' },
-  { id: 3, patientName: 'Tigist Kebede', patientCode: 'PAT-2026-005103', scheduled: '2026-12-10 14:15', status: 'SCHEDULED', reminderStatus: 'UNKNOWN (No Provider Receipt)' },
-  { id: 4, patientName: 'Yohannes Girma', patientCode: 'PAT-2026-003211', scheduled: '2026-12-11 08:45', status: 'SCHEDULED', reminderStatus: 'SUBMITTED · QUEUED' },
-]);
+const loadAppointments = async () => {
+  loading.value = true
+  error.value = null
+  try {
+    const { data } = await api.get('/appointments', { params: { page: 1, per_page: 20 } })
+    appointments.value = Array.isArray(data) ? data : []
+  } catch (requestError) {
+    error.value = requestError
+    appointments.value = []
+  } finally {
+    loaded.value = true
+    loading.value = false
+  }
+}
 
-const filteredAppointments = computed(() => {
-  if (reminderFilter.value === 'ALL') return appointments.value;
-  return appointments.value.filter(a => a.reminderStatus.startsWith(reminderFilter.value));
-});
+const createAppointment = async () => {
+  submitting.value = true
+  submitError.value = null
+  created.value = false
+  try {
+    await api.post('/appointments', { ...form }, { headers: { 'Idempotency-Key': createRequestId() } })
+    created.value = true
+    await loadAppointments()
+  } catch (requestError) {
+    submitError.value = requestError
+  } finally {
+    submitting.value = false
+  }
+}
 
-const reminderClass = (status) => {
-  if (status === 'DELIVERED') return 'bg-success-container text-on-success-container';
-  if (status.startsWith('FAILED')) return 'bg-light-error-container text-light-on-error-container';
-  if (status.startsWith('UNKNOWN')) return 'bg-warning-container text-on-warning-container';
-  if (status.startsWith('SUBMITTED') || status.startsWith('QUEUED')) return 'bg-light-surface-container text-light-on-surface-variant';
-  return 'bg-light-surface-container text-light-on-surface-variant';
-};
-
-const retrySMS = async (appt) => {
-  appt.reminderStatus = 'SUBMITTED · QUEUED';
-  await new Promise(r => setTimeout(r, 1500));
-  appt.reminderStatus = 'DELIVERED';
-  alert(`SMS successfully re-sent to ${appt.patientName}.`);
-};
+onMounted(loadAppointments)
 </script>
